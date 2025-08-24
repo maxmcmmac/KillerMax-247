@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+  <title>Killer — Simple Scoring</title>
+  <style>
+    body { font-family: sans-serif; background:#111; color:#eee; margin:0; padding:10px; }
+    .player { display:flex; align-items:center; justify-content:space-between; padding:10px; margin:6px 0; border-radius:8px; background:#222; cursor:pointer; opacity:1; transition:all 0.2s ease; }
+    .player.current { background:#fff !important; color:#000 !important; font-weight:bold; box-shadow:0 0 8px #fff; }
+    .player.eliminated { opacity:0.4; }
+    .name { font-weight:bold; flex:1; }
+    .lives { height:14px; flex:2; margin-left:10px; background:#444; border-radius:7px; overflow:hidden; display:flex; }
+    .life { flex:1; background:#4caf50; margin:1px; border-radius:5px; }
+    .killer { color:#ff5252; font-weight:bold; margin-left:10px; }
+    #controls { margin:10px 0; }
+    button { padding:8px 14px; margin:2px; border:none; border-radius:6px; background:#555; color:#fff; font-size:14px; }
+    button:active { background:#777; }
+    #setup { margin-bottom:20px; }
+    input, select { padding:6px; border-radius:6px; border:none; margin:2px; }
+    #winner { font-size:18px; font-weight:bold; color:#ffd700; margin-top:15px; }
+  </style>
+</head>
+<body>
+  <h2>Killer — Scoring</h2>
+
+  <div id="setup">
+    <h3>Setup Players</h3>
+    <div id="setupPlayers"></div>
+    <button onclick="addPlayer()">Add Player</button>
+    <button onclick="startGame()">Start Game</button>
+  </div>
+
+  <div id="game" style="display:none;">
+    <div id="players"></div>
+    <div id="controls">
+      <button onclick="prevPlayer()">◀ Prev</button>
+      <button onclick="nextPlayer()">Next ▶</button>
+      <button onclick="undo()">Undo</button>
+      <button onclick="restartGame()">Restart</button>
+    </div>
+    <div id="winner"></div>
+    <div id="winnerControls" style="display:none; margin-top:10px;">
+      <button onclick="rematch()">Rematch</button>
+      <button onclick="newGame()">New Game</button>
+    </div>
+  </div>
+
+  <script>
+    const MAX_LIVES = 3;
+
+    let players = [];
+    let turnIndex = 0;
+    let history = [];
+
+    function addPlayer(name=""){
+      const idx = players.length+1;
+      players.push({ name: name||`P${idx}`, lives:0, segment:1 });
+      renderSetup();
+    }
+
+    function removePlayer(idx){
+      players.splice(idx,1);
+      renderSetup();
+    }
+
+    function renderSetup(){
+      const container = document.getElementById("setupPlayers");
+      container.innerHTML = "";
+      players.forEach((p,i)=>{
+        const row = document.createElement("div");
+        let options = '';
+        for(let n=1; n<=20; n++){
+          options += `<option value='${n}' ${p.segment===n?'selected':''}>${n}</option>`;
+        }
+        row.innerHTML = `
+          <input value="${p.name}" onchange="players[${i}].name=this.value"> 
+          <select onchange="players[${i}].segment=parseInt(this.value)">${options}</select>
+          <button onclick="removePlayer(${i})">Remove</button>
+        `;
+        container.appendChild(row);
+      });
+    }
+
+    function startGame(){
+      if(players.length<1){ alert("Add at least one player"); return; }
+      document.getElementById("setup").style.display="none";
+      document.getElementById("game").style.display="block";
+      turnIndex=0;
+      history=[];
+      document.getElementById("winnerControls").style.display = "none";
+      render();
+    }
+
+    function restartGame(){
+      players = [];
+      document.getElementById("game").style.display="none";
+      document.getElementById("setup").style.display="block";
+      document.getElementById("winner").innerText = "";
+      document.getElementById("winnerControls").style.display = "none";
+      renderSetup();
+    }
+
+    function rematch(){
+      players.forEach(p => p.lives = 0);
+      turnIndex = 0;
+      history = [];
+      document.getElementById("winner").innerText = "";
+      document.getElementById("winnerControls").style.display = "none";
+      render();
+    }
+
+    function newGame(){
+      restartGame();
+    }
+
+    function render() {
+      const container = document.getElementById("players");
+      container.innerHTML = "";
+      players.forEach((p, idx)=>{
+        const row = document.createElement("div");
+        row.className = "player" + (idx===turnIndex?" current":"");
+        if(p.lives < 0){
+          row.classList.add("eliminated");
+        }
+        row.onclick = ()=>tapPlayer(idx);
+
+        const name = document.createElement("div");
+        name.className = "name";
+        name.textContent = `${p.name} [${p.segment}]`;
+
+        if(p.lives>=MAX_LIVES){
+          const killer = document.createElement("div");
+          killer.className="killer";
+          killer.textContent="KILLER";
+          row.appendChild(name);
+          row.appendChild(killer);
+        } else {
+          const lives = document.createElement("div");
+          lives.className = "lives";
+          for (let i=0; i<p.lives; i++) {
+            const life = document.createElement("div");
+            life.className = "life";
+            lives.appendChild(life);
+          }
+          row.appendChild(name);
+          row.appendChild(lives);
+        }
+        container.appendChild(row);
+      });
+      checkWinner();
+    }
+
+    function tapPlayer(idx){
+      if(document.getElementById("winnerControls").style.display === "block") return;
+      const shooter = players[turnIndex];
+      const target = players[idx];
+      const prevState = JSON.stringify(players);
+
+      if(idx===turnIndex){
+        if(shooter.lives < MAX_LIVES){
+          shooter.lives++;
+        }
+      } else if(shooter.lives>=MAX_LIVES){
+        target.lives--;
+      }
+      history.push(prevState);
+      render();
+    }
+
+    function undo(){
+      if(history.length>0){
+        const prevState = history.pop();
+        players = JSON.parse(prevState);
+        render();
+      }
+    }
+
+    function nextPlayer(){
+      turnIndex = (turnIndex+1)%players.length;
+      render();
+    }
+    function prevPlayer(){
+      turnIndex = (turnIndex-1+players.length)%players.length;
+      render();
+    }
+
+    function checkWinner(){
+      const alivePlayers = players.filter(p => p.lives >= 0);
+      if(alivePlayers.length === 1){
+        document.getElementById("winner").innerText = `🎉 Congratulations ${alivePlayers[0].name}! 🎉`;
+        document.getElementById("winnerControls").style.display = "block";
+      } else {
+        document.getElementById("winner").innerText = "";
+        document.getElementById("winnerControls").style.display = "none";
+      }
+    }
+
+    addPlayer("P1");
+    addPlayer("P2");
+  </script>
+</body>
+</html>
